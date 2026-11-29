@@ -53,6 +53,8 @@ target_sources(chiz
             src/core/style.cppm
             src/text/grapheme.cppm
             src/text/text.cppm
+            src/terminal/backend.cppm
+            src/terminal/memory_backend.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
