@@ -282,13 +282,13 @@ GridAreas GridLayout::split(Rect area) const {
 
     FlexLayout row_solver = FlexLayout::vertical().gap(row_gap_);
     for (const auto& c : row_constraints_) {
-        row_solver = std::move(row_solver).add(c);
+        row_solver.add(c);
     }
     const auto row_rects = row_solver.split(inner);
 
     FlexLayout col_solver = FlexLayout::horizontal().gap(col_gap_);
     for (const auto& c : col_constraints_) {
-        col_solver = std::move(col_solver).add(c);
+        col_solver.add(c);
     }
 
     for (std::uint16_t r = 0; r < num_rows; ++r) {

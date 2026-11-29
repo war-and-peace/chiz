@@ -23,25 +23,25 @@ public:
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& gap(this Self&& self, std::uint16_t cells) noexcept {
+    constexpr auto&& gap(this Self&& self, std::uint16_t cells) noexcept {
         self.gap_ = cells;
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& padding(this Self&& self, Padding pad) noexcept {
+    constexpr auto&& padding(this Self&& self, Padding pad) noexcept {
         self.padding_ = pad;
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& justify(this Self&& self, Justify mode) noexcept {
+    constexpr auto&& justify(this Self&& self, Justify mode) noexcept {
         self.justify_ = mode;
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& constraints(
+    auto&& constraints(
         this Self&& self,
         std::initializer_list<Constraint> list
     ) {
@@ -50,7 +50,7 @@ public:
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& add(this Self&& self, Constraint c) {
+    auto&& add(this Self&& self, Constraint c) {
         self.constraints_.push_back(c);
         return std::forward<Self>(self);
     }
@@ -104,31 +104,31 @@ private:
 class GridLayout {
 public:
     template <typename Self>
-    [[nodiscard]] auto&& rows(this Self&& self, std::initializer_list<Constraint> list) {
+    auto&& rows(this Self&& self, std::initializer_list<Constraint> list) {
         self.row_constraints_.assign(list.begin(), list.end());
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& cols(this Self&& self, std::initializer_list<Constraint> list) {
+    auto&& cols(this Self&& self, std::initializer_list<Constraint> list) {
         self.col_constraints_.assign(list.begin(), list.end());
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& row_gap(this Self&& self, std::uint16_t cells) noexcept {
+    constexpr auto&& row_gap(this Self&& self, std::uint16_t cells) noexcept {
         self.row_gap_ = cells;
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& col_gap(this Self&& self, std::uint16_t cells) noexcept {
+    constexpr auto&& col_gap(this Self&& self, std::uint16_t cells) noexcept {
         self.col_gap_ = cells;
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] constexpr auto&& padding(this Self&& self, Padding pad) noexcept {
+    constexpr auto&& padding(this Self&& self, Padding pad) noexcept {
         self.padding_ = pad;
         return std::forward<Self>(self);
     }

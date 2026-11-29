@@ -211,32 +211,32 @@ public:
     };
 
     template <typename Self>
-    [[nodiscard]] auto&& rows(this Self&& self, std::initializer_list<Constraint> list) {
-        self.layout_ = std::move(self.layout_).rows(list);
+    auto&& rows(this Self&& self, std::initializer_list<Constraint> list) {
+        self.layout_.rows(list);
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& cols(this Self&& self, std::initializer_list<Constraint> list) {
-        self.layout_ = std::move(self.layout_).cols(list);
+    auto&& cols(this Self&& self, std::initializer_list<Constraint> list) {
+        self.layout_.cols(list);
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& row_gap(this Self&& self, std::uint16_t cells) noexcept {
-        self.layout_ = std::move(self.layout_).row_gap(cells);
+    auto&& row_gap(this Self&& self, std::uint16_t cells) noexcept {
+        self.layout_.row_gap(cells);
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& col_gap(this Self&& self, std::uint16_t cells) noexcept {
-        self.layout_ = std::move(self.layout_).col_gap(cells);
+    auto&& col_gap(this Self&& self, std::uint16_t cells) noexcept {
+        self.layout_.col_gap(cells);
         return std::forward<Self>(self);
     }
 
     template <typename Self>
-    [[nodiscard]] auto&& padding(this Self&& self, Padding pad) noexcept {
-        self.layout_ = std::move(self.layout_).padding(pad);
+    auto&& padding(this Self&& self, Padding pad) noexcept {
+        self.layout_.padding(pad);
         return std::forward<Self>(self);
     }
 

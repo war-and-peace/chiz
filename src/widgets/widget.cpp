@@ -73,13 +73,13 @@ void Stack::render(Viewport& vp) const {
     const Rect inner = local_bounds.inset(padding_);
 
     FlexLayout layout{direction_};
-    layout = std::move(layout).gap(gap_).padding(padding_).justify(justify_);
+    layout.gap(gap_).padding(padding_).justify(justify_);
 
     std::vector<std::uint16_t> intrinsics(children_.size(), 0);
     const bool horiz = (direction_ == Direction::Horizontal);
 
     for (std::size_t i = 0; i < children_.size(); ++i) {
-        layout = std::move(layout).add(children_[i].constraint);
+        layout.add(children_[i].constraint);
         if (children_[i].constraint.kind == Constraint::Kind::Auto) {
             const Size measured = children_[i].widget.measure(inner.size());
             intrinsics[i] = horiz ? measured.width : measured.height;
