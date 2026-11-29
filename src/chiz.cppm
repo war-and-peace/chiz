@@ -25,6 +25,7 @@ export import :widgets.primitives;
 export import :widgets.controls;
 export import :widgets.text_input;
 export import :widgets.data;
+export import :widgets.feedback;
 export import :app.focus;
 export import :app.command;
 export import :app.runtime;

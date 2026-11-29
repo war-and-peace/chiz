@@ -89,6 +89,7 @@ target_sources(chiz
             src/widgets/controls.cppm
             src/widgets/text_input.cppm
             src/widgets/data.cppm
+            src/widgets/feedback.cppm
             src/app/focus.cppm
             src/app/command.cppm
             src/app/runtime.cppm
@@ -110,6 +111,7 @@ target_sources(chiz
         src/widgets/controls.cpp
         src/widgets/text_input.cpp
         src/widgets/data.cpp
+        src/widgets/feedback.cpp
         src/app/focus.cpp
 )
 
