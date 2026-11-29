@@ -67,6 +67,12 @@ target_sources(chiz
             src/widgets/block.cppm
             src/widgets/paragraph.cppm
             src/widgets/primitives.cppm
+            src/widgets/controls.cppm
+            src/widgets/text_input.cppm
+            src/widgets/data.cppm
+            src/app/focus.cppm
+            src/app/command.cppm
+            src/app/runtime.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
@@ -79,6 +85,10 @@ target_sources(chiz
         src/widgets/block.cpp
         src/widgets/paragraph.cpp
         src/widgets/primitives.cpp
+        src/widgets/controls.cpp
+        src/widgets/text_input.cpp
+        src/widgets/data.cpp
+        src/app/focus.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)
@@ -111,6 +121,16 @@ if(CHIZ_BUILD_EXAMPLES)
     target_link_libraries(chiz_dashboard PRIVATE chiz::chiz)
     set_target_properties(chiz_dashboard PROPERTIES CXX_SCAN_FOR_MODULES ON)
     chiz_set_warnings(chiz_dashboard)
+
+    add_executable(chiz_counter examples/04_counter_mvu.cpp)
+    target_link_libraries(chiz_counter PRIVATE chiz::chiz)
+    set_target_properties(chiz_counter PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_counter)
+
+    add_executable(chiz_gallery examples/05_widget_gallery.cpp)
+    target_link_libraries(chiz_gallery PRIVATE chiz::chiz)
+    set_target_properties(chiz_gallery PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_gallery)
 endif()
 
 if(CHIZ_BUILD_TESTS)
@@ -136,6 +156,7 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/text_tests.cpp
         tests/unit/vt_parser_tests.cpp
         tests/unit/layout_tests.cpp
+        tests/unit/mvu_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
         tests/snapshot/widget_tests.cpp
     )

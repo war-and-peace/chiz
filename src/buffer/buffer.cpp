@@ -124,7 +124,7 @@ Viewport Viewport::subview(Rect local_rect) const noexcept {
         local_rect.width,
         local_rect.height
     };
-    return Viewport{*buffer_, area_.intersect(global_rect)};
+    return Viewport{*buffer_, area_.intersect(global_rect), hit_map_};
 }
 
 void Viewport::fill(Style style) {
