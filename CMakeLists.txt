@@ -232,6 +232,7 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/layout_tests.cpp
         tests/unit/mvu_tests.cpp
         tests/unit/phase6_tests.cpp
+        tests/unit/advanced_widgets_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
         tests/snapshot/widget_tests.cpp
     )
