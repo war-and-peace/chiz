@@ -147,24 +147,26 @@ template <Application App>
     };
 
     const auto execute_command = [&](this auto&& self, Command<Msg> cmd) -> void {
-        for (auto& action : cmd.take_actions()) {
-            if (std::holds_alternative<typename Command<Msg>::QuitAction>(action)) {
-                running = false;
-            } else if (auto* imm = std::get_if<typename Command<Msg>::ImmediateAction>(&action)) {
-                dirty = true;
-                auto next = app.update(std::move(imm->msg));
-                self(std::move(next));
-            } else if (auto* async = std::get_if<typename Command<Msg>::AsyncAction>(&action)) {
-                workers.emplace_back([task = std::move(async->task), &inbox_mutex, &async_inbox, &backend]() mutable {
-                    if (auto result = task(); result.has_value()) {
-                        {
-                            std::scoped_lock lock{inbox_mutex};
-                            async_inbox.push_back(std::move(*result));
-                        }
-                        backend.wake();
+        if (cmd.should_quit()) {
+            running = false;
+        }
+        for (auto& msg : cmd.take_immediate()) {
+            if (!running) break;
+            dirty = true;
+            auto next = app.update(std::move(msg));
+            self(std::move(next));
+        }
+        for (auto& task : cmd.take_async_tasks()) {
+            if (!running) break;
+            workers.emplace_back([t = std::move(task), &inbox_mutex, &async_inbox, &backend]() mutable {
+                if (auto result = t(); result.has_value()) {
+                    {
+                        std::scoped_lock lock{inbox_mutex};
+                        async_inbox.push_back(std::move(*result));
                     }
-                });
-            }
+                    backend.wake();
+                }
+            });
         }
     };
 
@@ -422,14 +424,16 @@ public:
 
 private:
     void execute_command(Command<Msg> cmd) {
-        for (auto& action : cmd.take_actions()) {
-            if (std::holds_alternative<typename Command<Msg>::QuitAction>(action)) {
-                running_ = false;
-            } else if (auto* imm = std::get_if<typename Command<Msg>::ImmediateAction>(&action)) {
-                execute_command(app_.update(std::move(imm->msg)));
-            } else if (auto* async = std::get_if<typename Command<Msg>::AsyncAction>(&action)) {
-                pending_tasks_.push_back(std::move(async->task));
-            }
+        if (cmd.should_quit()) {
+            running_ = false;
+        }
+        for (auto& msg : cmd.take_immediate()) {
+            if (!running_) break;
+            execute_command(app_.update(std::move(msg)));
+        }
+        for (auto& task : cmd.take_async_tasks()) {
+            if (!running_) break;
+            pending_tasks_.push_back(std::move(task));
         }
     }
 

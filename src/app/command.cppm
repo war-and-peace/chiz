@@ -5,22 +5,12 @@ import :input.event;
 
 export namespace chiz {
 
-/// Side-effect returned from Elm/MVU `update(Message)`: quit, immediate message,
-/// background async task (`std::move_only_function`), or a batch of commands.
+/// Side-effect returned from Elm/MVU `update(Message)`: quit, immediate message(s),
+/// background async task(s) via C++23 `std::move_only_function`, or a batch of commands.
 template <typename Msg>
 class Command {
 public:
     using AsyncTask = std::move_only_function<std::optional<Msg>()>;
-
-    struct QuitAction {};
-    struct ImmediateAction {
-        Msg msg;
-    };
-    struct AsyncAction {
-        AsyncTask task;
-    };
-
-    using Action = std::variant<QuitAction, ImmediateAction, AsyncAction>;
 
     Command() = default;
     Command(Command&&) noexcept = default;
@@ -32,15 +22,15 @@ public:
         return Command{};
     }
 
-    [[nodiscard]] static Command quit() {
+    [[nodiscard]] static Command quit() noexcept {
         Command cmd;
-        cmd.actions_.emplace_back(QuitAction{});
+        cmd.quit_ = true;
         return cmd;
     }
 
     [[nodiscard]] static Command message(Msg msg) {
         Command cmd;
-        cmd.actions_.emplace_back(ImmediateAction{std::move(msg)});
+        cmd.immediate_.push_back(std::move(msg));
         return cmd;
     }
 
@@ -49,7 +39,7 @@ public:
     [[nodiscard]] static Command perform(AsyncTask task) {
         Command cmd;
         if (task) {
-            cmd.actions_.emplace_back(AsyncAction{std::move(task)});
+            cmd.async_tasks_.push_back(std::move(task));
         }
         return cmd;
     }
@@ -63,22 +53,30 @@ public:
     }
 
     void append(Command&& other) {
-        for (auto& act : other.actions_) {
-            actions_.push_back(std::move(act));
+        quit_ = quit_ || other.quit_;
+        for (auto& m : other.immediate_) {
+            immediate_.push_back(std::move(m));
         }
-        other.actions_.clear();
+        for (auto& t : other.async_tasks_) {
+            async_tasks_.push_back(std::move(t));
+        }
+        other.quit_ = false;
+        other.immediate_.clear();
+        other.async_tasks_.clear();
     }
 
     [[nodiscard]] bool empty() const noexcept {
-        return actions_.empty();
+        return !quit_ && immediate_.empty() && async_tasks_.empty();
     }
 
-    [[nodiscard]] std::vector<Action> take_actions() noexcept {
-        return std::move(actions_);
-    }
+    [[nodiscard]] bool should_quit() const noexcept { return quit_; }
+    [[nodiscard]] std::vector<Msg> take_immediate() noexcept { return std::move(immediate_); }
+    [[nodiscard]] std::vector<AsyncTask> take_async_tasks() noexcept { return std::move(async_tasks_); }
 
 private:
-    std::vector<Action> actions_{};
+    bool quit_ = false;
+    std::vector<Msg> immediate_{};
+    std::vector<AsyncTask> async_tasks_{};
 };
 
 /// Declarative event source subscription (e.g., periodic kernel timerfd ticks).
