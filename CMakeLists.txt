@@ -55,9 +55,14 @@ target_sources(chiz
             src/text/text.cppm
             src/terminal/backend.cppm
             src/terminal/memory_backend.cppm
+            src/buffer/cell.cppm
+            src/buffer/buffer.cppm
+            src/buffer/renderer.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
+        src/buffer/buffer.cpp
+        src/buffer/renderer.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)

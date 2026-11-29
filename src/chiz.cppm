@@ -8,3 +8,6 @@ export import :text.grapheme;
 export import :text;
 export import :terminal.backend;
 export import :terminal.memory;
+export import :buffer.cell;
+export import :buffer;
+export import :buffer.renderer;
