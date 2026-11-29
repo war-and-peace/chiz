@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 4.5)
 project(chiz
     VERSION 0.1.0
     DESCRIPTION "Modern C++23 Modular Terminal UI Framework for Linux"
-    LANGUAGES CXX
+    LANGUAGES C CXX
 )
 
 option(CHIZ_BUILD_TESTS "Build chiz unit and snapshot tests" ON)
@@ -12,10 +12,25 @@ option(CHIZ_ENABLE_SANITIZERS "Enable ASan and UBSan in Debug builds" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
+include(FetchContent)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Fetch utf8proc for UAX #29 grapheme segmentation and UAX #11 East Asian display widths
+set(_saved_scan_utf8 "${CMAKE_CXX_SCAN_FOR_MODULES}")
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+set(UTF8PROC_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+set(UTF8PROC_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    utf8proc
+    GIT_REPOSITORY https://github.com/JuliaStrings/utf8proc.git
+    GIT_TAG v2.10.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(utf8proc)
+set(CMAKE_CXX_SCAN_FOR_MODULES "${_saved_scan_utf8}")
 
 # Core library target (pure C++23 modules)
 add_library(chiz STATIC)
@@ -36,7 +51,21 @@ target_sources(chiz
             src/core/geometry.cppm
             src/core/color.cppm
             src/core/style.cppm
+            src/text/grapheme.cppm
+            src/text/text.cppm
+            src/terminal/backend.cppm
+            src/terminal/memory_backend.cppm
+            src/buffer/cell.cppm
+            src/buffer/buffer.cppm
+            src/buffer/renderer.cppm
+    PRIVATE
+        src/text/grapheme.cpp
+        src/text/text.cpp
+        src/buffer/buffer.cpp
+        src/buffer/renderer.cpp
 )
+
+target_link_libraries(chiz PRIVATE utf8proc)
 
 chiz_set_warnings(chiz)
 
@@ -78,6 +107,8 @@ if(CHIZ_BUILD_TESTS)
 
     add_executable(chiz_tests
         tests/unit/core_tests.cpp
+        tests/unit/text_tests.cpp
+        tests/snapshot/buffer_renderer_tests.cpp
     )
     target_link_libraries(chiz_tests PRIVATE chiz::chiz Catch2::Catch2WithMain)
     set_target_properties(chiz_tests PROPERTIES CXX_SCAN_FOR_MODULES ON)
