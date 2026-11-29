@@ -106,6 +106,11 @@ if(CHIZ_BUILD_EXAMPLES)
     target_link_libraries(chiz_input_inspector PRIVATE chiz::chiz)
     set_target_properties(chiz_input_inspector PROPERTIES CXX_SCAN_FOR_MODULES ON)
     chiz_set_warnings(chiz_input_inspector)
+
+    add_executable(chiz_dashboard examples/03_dashboard_layout.cpp)
+    target_link_libraries(chiz_dashboard PRIVATE chiz::chiz)
+    set_target_properties(chiz_dashboard PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_dashboard)
 endif()
 
 if(CHIZ_BUILD_TESTS)
@@ -130,7 +135,9 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/core_tests.cpp
         tests/unit/text_tests.cpp
         tests/unit/vt_parser_tests.cpp
+        tests/unit/layout_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
+        tests/snapshot/widget_tests.cpp
     )
     target_link_libraries(chiz_tests PRIVATE chiz::chiz Catch2::Catch2WithMain)
     set_target_properties(chiz_tests PROPERTIES CXX_SCAN_FOR_MODULES ON)
