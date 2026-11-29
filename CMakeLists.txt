@@ -67,6 +67,7 @@ target_sources(chiz
             src/widgets/block.cppm
             src/widgets/paragraph.cppm
             src/widgets/primitives.cppm
+            src/widgets/controls.cppm
             src/app/focus.cppm
             src/app/command.cppm
             src/app/runtime.cppm
@@ -82,6 +83,7 @@ target_sources(chiz
         src/widgets/block.cpp
         src/widgets/paragraph.cpp
         src/widgets/primitives.cpp
+        src/widgets/controls.cpp
         src/app/focus.cpp
 )
 

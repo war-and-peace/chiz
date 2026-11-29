@@ -20,6 +20,7 @@ export import :widgets.base;
 export import :widgets.block;
 export import :widgets.paragraph;
 export import :widgets.primitives;
+export import :widgets.controls;
 export import :app.focus;
 export import :app.command;
 export import :app.runtime;
