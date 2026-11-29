@@ -219,7 +219,8 @@ Result<LinuxBackend> LinuxBackend::open(TerminalConfig config) {
 
     struct termios raw = impl->orig_termios;
     ::cfmakeraw(&raw);
-    raw.c_cc[VMIN] = 0;
+    // VMIN=1 with O_NONBLOCK ensures empty reads return -1/EAGAIN rather than 0 (false EOF).
+    raw.c_cc[VMIN] = 1;
     raw.c_cc[VTIME] = 0;
 
     if (::tcsetattr(impl->in_fd, TCSAFLUSH, &raw) == -1) {
