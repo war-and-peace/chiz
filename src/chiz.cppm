@@ -28,6 +28,7 @@ export import :widgets.data;
 export import :widgets.feedback;
 export import :widgets.tree;
 export import :widgets.text_area;
+export import :widgets.palette;
 export import :app.focus;
 export import :app.command;
 export import :app.runtime;
