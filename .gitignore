@@ -30,3 +30,11 @@
 *.exe
 *.out
 *.app
+
+# Build & tooling
+build/
+gcm.cache/
+.cache/
+compile_commands.json
+.vscode/
+.idea/
