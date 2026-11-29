@@ -6,9 +6,10 @@ project(chiz
     LANGUAGES C CXX
 )
 
-option(CHIZ_BUILD_TESTS "Build chiz unit and snapshot tests" ON)
-option(CHIZ_BUILD_EXAMPLES "Build chiz example applications" ON)
-option(CHIZ_BUILD_BENCHMARKS "Build chiz performance benchmarks" ON)
+option(CHIZ_BUILD_TESTS "Build chiz unit and snapshot tests" ${PROJECT_IS_TOP_LEVEL})
+option(CHIZ_BUILD_EXAMPLES "Build chiz example applications" ${PROJECT_IS_TOP_LEVEL})
+option(CHIZ_BUILD_BENCHMARKS "Build chiz performance benchmarks" ${PROJECT_IS_TOP_LEVEL})
+option(CHIZ_INSTALL "Generate install targets for chiz" ${PROJECT_IS_TOP_LEVEL})
 option(CHIZ_ENABLE_SANITIZERS "Enable ASan and UBSan in Debug builds" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -19,7 +20,8 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Fetch utf8proc for UAX #29 grapheme segmentation and UAX #11 East Asian display widths
+# Fetch utf8proc source (v2.10.0) for UAX #29 grapheme segmentation and UAX #11 East Asian widths.
+# Compiled directly into libchiz.a (PRIVATE) so installed chizTargets remain 100% self-contained.
 set(_saved_scan_utf8 "${CMAKE_CXX_SCAN_FOR_MODULES}")
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(UTF8PROC_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
@@ -29,9 +31,16 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/JuliaStrings/utf8proc.git
     GIT_TAG v2.10.0
     GIT_SHALLOW TRUE
+    EXCLUDE_FROM_ALL
 )
 FetchContent_MakeAvailable(utf8proc)
 set(CMAKE_CXX_SCAN_FOR_MODULES "${_saved_scan_utf8}")
+
+set(_chiz_utf8proc_src "${utf8proc_SOURCE_DIR}/utf8proc.c")
+set_source_files_properties("${_chiz_utf8proc_src}" PROPERTIES
+    COMPILE_DEFINITIONS "UTF8PROC_STATIC;UTF8PROC_EXPORTS"
+    COMPILE_OPTIONS "-std=c99;-w"
+)
 
 # Core library target (pure C++23 modules)
 add_library(chiz STATIC)
@@ -40,7 +49,14 @@ add_library(chiz::chiz ALIAS chiz)
 target_compile_features(chiz PUBLIC cxx_std_23)
 set_target_properties(chiz PROPERTIES
     CXX_SCAN_FOR_MODULES ON
+    POSITION_INDEPENDENT_CODE ON
 )
+
+target_include_directories(chiz
+    PRIVATE
+        "$<BUILD_INTERFACE:${utf8proc_SOURCE_DIR}>"
+)
+target_compile_definitions(chiz PRIVATE UTF8PROC_STATIC)
 
 target_sources(chiz
     PUBLIC
@@ -77,6 +93,7 @@ target_sources(chiz
             src/app/command.cppm
             src/app/runtime.cppm
     PRIVATE
+        "${_chiz_utf8proc_src}"
         src/text/grapheme.cpp
         src/text/text.cpp
         src/terminal/linux_backend.cpp
@@ -96,9 +113,46 @@ target_sources(chiz
         src/app/focus.cpp
 )
 
-target_link_libraries(chiz PRIVATE utf8proc)
-
 chiz_set_warnings(chiz)
+
+if(CHIZ_INSTALL)
+    include(GNUInstallDirs)
+    include(CMakePackageConfigHelpers)
+
+    install(TARGETS chiz
+        EXPORT chizTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        FILE_SET CXX_MODULES
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/chiz/modules"
+    )
+
+    install(EXPORT chizTargets
+        FILE chizTargets.cmake
+        NAMESPACE chiz::
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/chiz"
+        CXX_MODULES_DIRECTORY cxx-modules
+    )
+
+    configure_package_config_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/chizConfig.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/chizConfig.cmake"
+        INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/chiz"
+    )
+
+    write_basic_package_version_file(
+        "${CMAKE_CURRENT_BINARY_DIR}/chizConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY SameMajorVersion
+    )
+
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/chizConfig.cmake"
+        "${CMAKE_CURRENT_BINARY_DIR}/chizConfigVersion.cmake"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/chiz"
+    )
+endif()
 
 if(CHIZ_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # GCC 15.2 hits an ICE (cp/module.cc:9996) when compiling std.cc with -fsanitize=undefined.
