@@ -48,6 +48,18 @@ std::vector<Line> wrap_line(const Line& line, std::uint16_t max_width) {
     };
 
     const auto flush_line = [&]() {
+        // Trim trailing spaces introduced before a soft line break so centered/right alignment stays crisp.
+        while (!current.spans.empty()) {
+            auto& back_str = current.spans.back().content;
+            while (!back_str.empty() && (back_str.back() == ' ' || back_str.back() == '\t')) {
+                back_str.pop_back();
+            }
+            if (back_str.empty()) {
+                current.spans.pop_back();
+            } else {
+                break;
+            }
+        }
         out.push_back(std::move(current));
         current = Line{};
         current.alignment = line.alignment;
