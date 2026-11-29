@@ -21,6 +21,8 @@ export import :widgets.block;
 export import :widgets.paragraph;
 export import :widgets.primitives;
 export import :widgets.controls;
+export import :widgets.text_input;
+export import :widgets.data;
 export import :app.focus;
 export import :app.command;
 export import :app.runtime;
