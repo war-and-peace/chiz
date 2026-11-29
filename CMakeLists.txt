@@ -1,0 +1,89 @@
+cmake_minimum_required(VERSION 4.5)
+
+project(chiz
+    VERSION 0.1.0
+    DESCRIPTION "Modern C++23 Modular Terminal UI Framework for Linux"
+    LANGUAGES CXX
+)
+
+option(CHIZ_BUILD_TESTS "Build chiz unit and snapshot tests" ON)
+option(CHIZ_BUILD_EXAMPLES "Build chiz example applications" ON)
+option(CHIZ_ENABLE_SANITIZERS "Enable ASan and UBSan in Debug builds" OFF)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(CompilerWarnings)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Core library target (pure C++23 modules)
+add_library(chiz STATIC)
+add_library(chiz::chiz ALIAS chiz)
+
+target_compile_features(chiz PUBLIC cxx_std_23)
+set_target_properties(chiz PROPERTIES
+    CXX_SCAN_FOR_MODULES ON
+)
+
+target_sources(chiz
+    PUBLIC
+        FILE_SET CXX_MODULES
+        BASE_DIRS "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        FILES
+            src/chiz.cppm
+            src/core/error.cppm
+            src/core/geometry.cppm
+            src/core/color.cppm
+            src/core/style.cppm
+)
+
+chiz_set_warnings(chiz)
+
+if(CHIZ_ENABLE_SANITIZERS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # GCC 15.2 hits an ICE (cp/module.cc:9996) when compiling std.cc with -fsanitize=undefined.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS "16.0")
+        set(_chiz_sanitizers "address")
+    else()
+        set(_chiz_sanitizers "address,undefined")
+    endif()
+    target_compile_options(chiz PUBLIC -fsanitize=${_chiz_sanitizers} -fno-omit-frame-pointer)
+    target_link_options(chiz PUBLIC -fsanitize=${_chiz_sanitizers})
+endif()
+
+if(CHIZ_BUILD_EXAMPLES)
+    add_executable(chiz_smoke examples/01_smoke.cpp)
+    target_link_libraries(chiz_smoke PRIVATE chiz::chiz)
+    set_target_properties(chiz_smoke PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_smoke)
+endif()
+
+if(CHIZ_BUILD_TESTS)
+    include(CTest)
+    include(FetchContent)
+
+    # Disable module scanning while configuring Catch2
+    set(_saved_scan "${CMAKE_CXX_SCAN_FOR_MODULES}")
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+    FetchContent_Declare(
+        Catch2
+        GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+        GIT_TAG v3.8.1
+        GIT_SHALLOW TRUE
+    )
+    FetchContent_MakeAvailable(Catch2)
+
+    set(CMAKE_CXX_SCAN_FOR_MODULES "${_saved_scan}")
+
+    add_executable(chiz_tests
+        tests/unit/core_tests.cpp
+    )
+    target_link_libraries(chiz_tests PRIVATE chiz::chiz Catch2::Catch2WithMain)
+    set_target_properties(chiz_tests PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_tests)
+
+    list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+    include(Catch)
+    catch_discover_tests(chiz_tests)
+endif()
