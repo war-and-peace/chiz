@@ -58,6 +58,7 @@ target_sources(chiz
             src/buffer/cell.cppm
             src/buffer/buffer.cppm
             src/buffer/renderer.cppm
+            src/input/event.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
