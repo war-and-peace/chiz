@@ -67,6 +67,7 @@ target_sources(chiz
             src/widgets/block.cppm
             src/widgets/paragraph.cppm
             src/widgets/primitives.cppm
+            src/app/focus.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
@@ -79,6 +80,7 @@ target_sources(chiz
         src/widgets/block.cpp
         src/widgets/paragraph.cpp
         src/widgets/primitives.cpp
+        src/app/focus.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)

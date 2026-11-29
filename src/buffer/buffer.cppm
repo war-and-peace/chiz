@@ -5,6 +5,7 @@ import :core.geometry;
 import :core.style;
 import :text.grapheme;
 import :text;
+import :app.focus;
 import :buffer.cell;
 
 export namespace chiz {
@@ -137,12 +138,33 @@ private:
 /// Widgets draw using local (0, 0) coordinates and cannot corrupt neighboring panes.
 class Viewport {
 public:
-    Viewport(Buffer& buffer, Rect area) noexcept
-        : buffer_{&buffer}, area_{area.intersect(Rect::from_size(buffer.size()))} {}
+    Viewport(Buffer& buffer, Rect area, HitMap* hit_map = nullptr) noexcept
+        : buffer_{&buffer},
+          area_{area.intersect(Rect::from_size(buffer.size()))},
+          hit_map_{hit_map} {}
 
     [[nodiscard]] Rect area() const noexcept { return area_; }
     [[nodiscard]] Size size() const noexcept { return area_.size(); }
     [[nodiscard]] bool empty() const noexcept { return area_.empty(); }
+
+    /// Records this Viewport's global screen bounds under `id` in the active HitMap (if any).
+    void record_hit(WidgetId id) const {
+        if (hit_map_ != nullptr && id.valid() && !area_.empty()) {
+            hit_map_->record(id, area_);
+        }
+    }
+
+    /// Records a local sub-rectangle (clipped to this Viewport) under `id` in the active HitMap.
+    void record_hit(WidgetId id, Rect local_rect) const {
+        if (hit_map_ != nullptr && id.valid() && !area_.empty()) {
+            const Viewport sub = subview(local_rect);
+            if (!sub.empty()) {
+                hit_map_->record(id, sub.area());
+            }
+        }
+    }
+
+    [[nodiscard]] HitMap* hit_map() const noexcept { return hit_map_; }
 
     /// Creates a nested clipped Viewport using coordinates relative to this Viewport.
     [[nodiscard]] Viewport subview(Rect local_rect) const noexcept;
@@ -173,6 +195,7 @@ public:
 private:
     Buffer* buffer_ = nullptr;
     Rect area_{};
+    HitMap* hit_map_ = nullptr;
 };
 
 } // namespace chiz

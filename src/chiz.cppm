@@ -20,3 +20,4 @@ export import :widgets.base;
 export import :widgets.block;
 export import :widgets.paragraph;
 export import :widgets.primitives;
+export import :app.focus;

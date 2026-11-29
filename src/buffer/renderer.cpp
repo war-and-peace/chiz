@@ -137,7 +137,7 @@ void emit_style_transition(
 
 } // namespace
 
-Viewport DiffRenderer::begin_frame(Size size, Style clear_style) {
+Viewport DiffRenderer::begin_frame(Size size, Style clear_style, HitMap* hit_map) {
     if (back_.size() != size) {
         back_.resize(size);
         needs_full_redraw_ = true;
@@ -147,7 +147,10 @@ Viewport DiffRenderer::begin_frame(Size size, Style clear_style) {
         needs_full_redraw_ = true;
     }
     back_.clear(clear_style);
-    return Viewport{back_, Rect::from_size(size)};
+    if (hit_map != nullptr) {
+        hit_map->clear();
+    }
+    return Viewport{back_, Rect::from_size(size), hit_map};
 }
 
 std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {

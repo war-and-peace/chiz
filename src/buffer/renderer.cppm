@@ -5,6 +5,7 @@ import :core.error;
 import :core.geometry;
 import :core.style;
 import :terminal.backend;
+import :app.focus;
 import :buffer;
 
 export namespace chiz {
@@ -26,7 +27,11 @@ public:
     }
 
     /// Prepares the back buffer for a new frame of the given terminal dimensions.
-    [[nodiscard]] Viewport begin_frame(Size size, Style clear_style = {});
+    [[nodiscard]] Viewport begin_frame(
+        Size size,
+        Style clear_style = {},
+        HitMap* hit_map = nullptr
+    );
 
     /// Forces the next end_frame() to redraw all cells regardless of front buffer state.
     void invalidate() noexcept {
