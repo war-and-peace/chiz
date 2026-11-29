@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Linux GCC 15 (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    container:
+      image: gcc:15
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, release]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Ninja and CMake 4.5.1
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ninja-build curl ca-certificates
+          curl -fsSL https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz \
+            | tar -xz -C /usr/local --strip-components=1
+          g++ --version
+          cmake --version
+          ninja --version
+
+      - name: Configure (${{ matrix.preset }})
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build (${{ matrix.preset }})
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Run Catch2 unit & snapshot tests (${{ matrix.preset }})
+        run: ctest --preset ${{ matrix.preset }} --output-on-failure
+
+      - name: Run smoke example (${{ matrix.preset }})
+        run: ./build/${{ matrix.preset }}/chiz_smoke
+
+      - name: Run 200x60 benchmarks (release)
+        if: matrix.preset == 'release'
+        run: ./build/release/chiz_bench
+
+      - name: Verify CMake install and find_package(chiz) consumer (release)
+        if: matrix.preset == 'release'
+        run: |
+          cmake --install build/release --prefix /tmp/chiz-install
+          cmake -S tests/packaging -B /tmp/chiz-consumer-build \
+            -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH=/tmp/chiz-install
+          cmake --build /tmp/chiz-consumer-build
+          /tmp/chiz-consumer-build/chiz_consumer

@@ -33,6 +33,42 @@ ctest --preset release
 ./build/release/chiz_bench
 ```
 
+## Installing & Consuming `chiz`
+
+### Via `cmake --install` + `find_package(chiz)`
+
+```bash
+cmake --install build/release --prefix /usr/local
+```
+
+```cmake
+cmake_minimum_required(VERSION 4.5)
+project(my_tui LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(chiz 0.1 REQUIRED)
+
+add_executable(my_tui main.cpp)
+target_link_libraries(my_tui PRIVATE chiz::chiz)
+set_target_properties(my_tui PROPERTIES CXX_SCAN_FOR_MODULES ON)
+```
+
+### Via `FetchContent`
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    chiz
+    GIT_REPOSITORY https://github.com/war-and-peace/chiz.git
+    GIT_TAG main
+)
+FetchContent_MakeAvailable(chiz)
+target_link_libraries(my_tui PRIVATE chiz::chiz)
+```
+
 ## Examples
 
 | Binary | Description |
