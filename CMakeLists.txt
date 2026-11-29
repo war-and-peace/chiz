@@ -8,6 +8,7 @@ project(chiz
 
 option(CHIZ_BUILD_TESTS "Build chiz unit and snapshot tests" ON)
 option(CHIZ_BUILD_EXAMPLES "Build chiz example applications" ON)
+option(CHIZ_BUILD_BENCHMARKS "Build chiz performance benchmarks" ON)
 option(CHIZ_ENABLE_SANITIZERS "Enable ASan and UBSan in Debug builds" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
@@ -56,6 +57,8 @@ target_sources(chiz
             src/terminal/backend.cppm
             src/terminal/memory_backend.cppm
             src/terminal/linux_backend.cppm
+            src/terminal/osc.cppm
+            src/core/theme.cppm
             src/buffer/cell.cppm
             src/buffer/buffer.cppm
             src/buffer/renderer.cppm
@@ -77,6 +80,8 @@ target_sources(chiz
         src/text/grapheme.cpp
         src/text/text.cpp
         src/terminal/linux_backend.cpp
+        src/terminal/osc.cpp
+        src/core/theme.cpp
         src/buffer/buffer.cpp
         src/buffer/renderer.cpp
         src/input/vt_parser.cpp
@@ -133,6 +138,13 @@ if(CHIZ_BUILD_EXAMPLES)
     chiz_set_warnings(chiz_gallery)
 endif()
 
+if(CHIZ_BUILD_BENCHMARKS)
+    add_executable(chiz_bench benchmarks/diff_render_bench.cpp)
+    target_link_libraries(chiz_bench PRIVATE chiz::chiz)
+    set_target_properties(chiz_bench PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_bench)
+endif()
+
 if(CHIZ_BUILD_TESTS)
     include(CTest)
     include(FetchContent)
@@ -157,6 +169,7 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/vt_parser_tests.cpp
         tests/unit/layout_tests.cpp
         tests/unit/mvu_tests.cpp
+        tests/unit/phase6_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
         tests/snapshot/widget_tests.cpp
     )

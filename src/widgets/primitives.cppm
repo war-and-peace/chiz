@@ -111,4 +111,20 @@ private:
 
 static_assert(MeasurableWidget<Gauge>);
 
+/// Clickable OSC 8 terminal hyperlink widget (renders underlined label linked to `url`).
+class Hyperlink : public StyledMixin {
+public:
+    Hyperlink(std::string_view label, std::string_view url)
+        : label_{label}, url_{url} {}
+
+    [[nodiscard]] Size measure(Size available) const;
+    void render(Viewport& vp) const;
+
+private:
+    std::string label_{};
+    std::string url_{};
+};
+
+static_assert(MeasurableWidget<Hyperlink>);
+
 } // namespace chiz

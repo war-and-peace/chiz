@@ -131,4 +131,19 @@ void Gauge::render(Viewport& vp) const {
     }
 }
 
+Size Hyperlink::measure(Size available) const {
+    return Size{
+        static_cast<std::uint16_t>(std::min<std::size_t>(display_width(label_), available.width)),
+        std::min<std::uint16_t>(1, available.height)
+    };
+}
+
+void Hyperlink::render(Viewport& vp) const {
+    if (vp.empty()) {
+        return;
+    }
+    const Style link_style = style.patch(Style{}.underline());
+    vp.put_link(0, 0, label_, url_, link_style);
+}
+
 } // namespace chiz

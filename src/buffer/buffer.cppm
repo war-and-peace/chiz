@@ -107,6 +107,17 @@ public:
         return cell.symbol(overflow_arena_);
     }
 
+    /// Interns a hyperlink URL into this frame's deduplicated table (returns 0 for empty URL).
+    [[nodiscard]] std::uint16_t intern_link(std::string_view url);
+
+    /// Returns the OSC 8 URL attached to `cell`, or empty if none.
+    [[nodiscard]] std::string_view cell_link(const Cell& cell) const noexcept {
+        if (cell.link_id == 0 || cell.link_id > link_table_.size()) {
+            return {};
+        }
+        return link_table_[static_cast<std::size_t>(cell.link_id - 1U)];
+    }
+
     [[nodiscard]] bool cell_equals(
         const Cell& lhs,
         const Buffer& rhs_buf,
@@ -114,7 +125,13 @@ public:
     ) const noexcept;
 
     /// Writes a single grapheme at (x, y), cleanly repairing any overwritten wide-glyph halves.
-    void set_grapheme(std::uint16_t x, std::uint16_t y, Grapheme g, Style style);
+    void set_grapheme(
+        std::uint16_t x,
+        std::uint16_t y,
+        Grapheme g,
+        Style style,
+        std::uint16_t link_id = 0
+    );
 
     /// Renders the buffer grid as plain UTF-8 lines separated by '\n' (ideal for snapshot tests).
     [[nodiscard]] std::string to_plain_text() const;
@@ -123,15 +140,23 @@ public:
         std::swap(size_, other.size_);
         cells_.swap(other.cells_);
         overflow_arena_.swap(other.overflow_arena_);
+        link_table_.swap(other.link_table_);
     }
 
 private:
     void clear_wide_overlap(std::uint16_t x, std::uint16_t y) noexcept;
-    void write_cell_symbol(Cell& cell, std::string_view bytes, std::uint8_t w, Style style);
+    void write_cell_symbol(
+        Cell& cell,
+        std::string_view bytes,
+        std::uint8_t w,
+        Style style,
+        std::uint16_t link_id
+    );
 
     Size size_{};
     std::vector<Cell> cells_{};
     std::vector<std::string> overflow_arena_{};
+    std::vector<std::string> link_table_{};
 };
 
 /// Non-owning, bounds-clipped drawing surface over a sub-rectangle of a Buffer.
@@ -173,13 +198,29 @@ public:
     void fill(Style style);
 
     /// Places a single grapheme at local coordinates (lx, ly), clipping wide glyphs at the right edge.
-    void put_cell(std::int16_t lx, std::int16_t ly, Grapheme g, Style style);
+    void put_cell(
+        std::int16_t lx,
+        std::int16_t ly,
+        Grapheme g,
+        Style style,
+        std::uint16_t link_id = 0
+    );
 
     /// Draws UTF-8 text starting at local (lx, ly), returning the number of columns advanced.
     std::uint16_t put_text(
         std::int16_t lx,
         std::int16_t ly,
         std::string_view text,
+        Style style = {},
+        std::uint16_t link_id = 0
+    );
+
+    /// Draws clickable OSC 8 hyperlinked text starting at local (lx, ly).
+    std::uint16_t put_link(
+        std::int16_t lx,
+        std::int16_t ly,
+        std::string_view label,
+        std::string_view url,
         Style style = {}
     );
 

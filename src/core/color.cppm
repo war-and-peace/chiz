@@ -152,6 +152,37 @@ struct Color {
             : cube_color;
     }
 
+    /// Downgrade any color to the nearest standard 16-color ANSI palette entry.
+    [[nodiscard]] constexpr AnsiColor to_ansi16() const noexcept {
+        if (kind == Kind::Ansi16) {
+            return static_cast<AnsiColor>(r & 0x0FU);
+        }
+        if (kind == Kind::Indexed256) {
+            if (r < 16) {
+                return static_cast<AnsiColor>(r);
+            }
+            if (r >= 232) {
+                return (r >= 244) ? AnsiColor::BrightWhite : AnsiColor::BrightBlack;
+            }
+            const int c = r - 16;
+            const std::uint8_t rv = static_cast<std::uint8_t>((c / 36) * 51);
+            const std::uint8_t gv = static_cast<std::uint8_t>(((c / 6) % 6) * 51);
+            const std::uint8_t bv = static_cast<std::uint8_t>((c % 6) * 51);
+            return rgb(rv, gv, bv).to_ansi16();
+        }
+        if (kind == Kind::Default) {
+            return AnsiColor::White;
+        }
+        const bool hi_r = r >= 128;
+        const bool hi_g = g >= 128;
+        const bool hi_b = b >= 128;
+        const bool bright = (r >= 192 || g >= 192 || b >= 192);
+        const std::uint8_t base = static_cast<std::uint8_t>(
+            (hi_r ? 1U : 0U) | (hi_g ? 2U : 0U) | (hi_b ? 4U : 0U)
+        );
+        return static_cast<AnsiColor>(base + (bright ? 8U : 0U));
+    }
+
     /// Linearly blend two 24-bit RGB colors (`t` in [0.0, 1.0]).
     [[nodiscard]] static constexpr Color lerp(Color a, Color b, float t) noexcept {
         const float clamped = std::clamp(t, 0.0f, 1.0f);
