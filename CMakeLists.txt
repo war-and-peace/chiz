@@ -55,14 +55,19 @@ target_sources(chiz
             src/text/text.cppm
             src/terminal/backend.cppm
             src/terminal/memory_backend.cppm
+            src/terminal/linux_backend.cppm
             src/buffer/cell.cppm
             src/buffer/buffer.cppm
             src/buffer/renderer.cppm
+            src/input/event.cppm
+            src/input/vt_parser.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
+        src/terminal/linux_backend.cpp
         src/buffer/buffer.cpp
         src/buffer/renderer.cpp
+        src/input/vt_parser.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)
@@ -85,6 +90,11 @@ if(CHIZ_BUILD_EXAMPLES)
     target_link_libraries(chiz_smoke PRIVATE chiz::chiz)
     set_target_properties(chiz_smoke PROPERTIES CXX_SCAN_FOR_MODULES ON)
     chiz_set_warnings(chiz_smoke)
+
+    add_executable(chiz_input_inspector examples/02_input_inspector.cpp)
+    target_link_libraries(chiz_input_inspector PRIVATE chiz::chiz)
+    set_target_properties(chiz_input_inspector PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_input_inspector)
 endif()
 
 if(CHIZ_BUILD_TESTS)
@@ -108,6 +118,7 @@ if(CHIZ_BUILD_TESTS)
     add_executable(chiz_tests
         tests/unit/core_tests.cpp
         tests/unit/text_tests.cpp
+        tests/unit/vt_parser_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
     )
     target_link_libraries(chiz_tests PRIVATE chiz::chiz Catch2::Catch2WithMain)
