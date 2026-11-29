@@ -12,3 +12,4 @@ export import :buffer.cell;
 export import :buffer;
 export import :buffer.renderer;
 export import :input.event;
+export import :input.parser;

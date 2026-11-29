@@ -59,11 +59,13 @@ target_sources(chiz
             src/buffer/buffer.cppm
             src/buffer/renderer.cppm
             src/input/event.cppm
+            src/input/vt_parser.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
         src/buffer/buffer.cpp
         src/buffer/renderer.cpp
+        src/input/vt_parser.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)
