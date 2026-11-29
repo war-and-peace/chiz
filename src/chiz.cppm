@@ -14,3 +14,5 @@ export import :buffer;
 export import :buffer.renderer;
 export import :input.event;
 export import :input.parser;
+export import :layout.constraint;
+export import :layout.flex;
