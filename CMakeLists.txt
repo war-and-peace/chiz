@@ -63,6 +63,7 @@ target_sources(chiz
             src/input/vt_parser.cppm
             src/layout/constraint.cppm
             src/layout/flex.cppm
+            src/widgets/widget.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
@@ -71,6 +72,7 @@ target_sources(chiz
         src/buffer/renderer.cpp
         src/input/vt_parser.cpp
         src/layout/flex.cpp
+        src/widgets/widget.cpp
 )
 
 target_link_libraries(chiz PRIVATE utf8proc)
