@@ -107,6 +107,8 @@ if(CHIZ_BUILD_TESTS)
 
     add_executable(chiz_tests
         tests/unit/core_tests.cpp
+        tests/unit/text_tests.cpp
+        tests/snapshot/buffer_renderer_tests.cpp
     )
     target_link_libraries(chiz_tests PRIVATE chiz::chiz Catch2::Catch2WithMain)
     set_target_properties(chiz_tests PROPERTIES CXX_SCAN_FOR_MODULES ON)
