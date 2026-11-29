@@ -68,6 +68,8 @@ target_sources(chiz
             src/widgets/paragraph.cppm
             src/widgets/primitives.cppm
             src/app/focus.cppm
+            src/app/command.cppm
+            src/app/runtime.cppm
     PRIVATE
         src/text/grapheme.cpp
         src/text/text.cpp
