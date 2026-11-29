@@ -12,13 +12,31 @@ void Buffer::resize(Size new_size) {
     size_ = new_size;
     cells_.assign(size_.area(), Cell{});
     overflow_arena_.clear();
+    link_table_.clear();
 }
 
 void Buffer::clear(Style style) {
     overflow_arena_.clear();
+    link_table_.clear();
     for (auto& cell : cells_) {
         cell.reset(style);
     }
+}
+
+std::uint16_t Buffer::intern_link(std::string_view url) {
+    if (url.empty()) {
+        return 0;
+    }
+    for (std::size_t i = 0; i < link_table_.size(); ++i) {
+        if (link_table_[i] == url) {
+            return static_cast<std::uint16_t>(i + 1uz);
+        }
+    }
+    if (link_table_.size() >= std::numeric_limits<std::uint16_t>::max()) {
+        return 0;
+    }
+    link_table_.emplace_back(url);
+    return static_cast<std::uint16_t>(link_table_.size());
 }
 
 bool Buffer::cell_equals(
@@ -29,6 +47,9 @@ bool Buffer::cell_equals(
     if (lhs.style != rhs.style ||
         lhs.width != rhs.width ||
         lhs.continuation != rhs.continuation) {
+        return false;
+    }
+    if (cell_link(lhs) != rhs_buf.cell_link(rhs)) {
         return false;
     }
     if (lhs.continuation) {
@@ -55,18 +76,25 @@ void Buffer::write_cell_symbol(
     Cell& cell,
     std::string_view bytes,
     std::uint8_t w,
-    Style style
+    Style style,
+    std::uint16_t link_id
 ) {
     if (bytes.size() <= Cell::kInlineCapacity) {
-        cell.set_inline(bytes, w, style);
+        cell.set_inline(bytes, w, style, link_id);
     } else {
         const auto idx = static_cast<std::uint32_t>(overflow_arena_.size());
         overflow_arena_.emplace_back(bytes);
-        cell.set_overflow(idx, w, style);
+        cell.set_overflow(idx, w, style, link_id);
     }
 }
 
-void Buffer::set_grapheme(std::uint16_t x, std::uint16_t y, Grapheme g, Style style) {
+void Buffer::set_grapheme(
+    std::uint16_t x,
+    std::uint16_t y,
+    Grapheme g,
+    Style style,
+    std::uint16_t link_id
+) {
     if (x >= size_.width || y >= size_.height || g.width == 0 || g.bytes.empty()) {
         return;
     }
@@ -76,19 +104,18 @@ void Buffer::set_grapheme(std::uint16_t x, std::uint16_t y, Grapheme g, Style st
     if (g.width == 2) {
         clear_wide_overlap(x, y);
         if (static_cast<std::uint32_t>(x) + 1U >= size_.width) {
-            // Cannot fit a 2-cell glyph in the last column without wrapping/corruption.
             view[y, x].reset(style);
             return;
         }
         const auto next_x = static_cast<std::uint16_t>(x + 1);
         clear_wide_overlap(next_x, y);
-        write_cell_symbol(view[y, x], g.bytes, 2, style);
-        view[y, next_x].set_continuation(style);
+        write_cell_symbol(view[y, x], g.bytes, 2, style, link_id);
+        view[y, next_x].set_continuation(style, link_id);
         return;
     }
 
     clear_wide_overlap(x, y);
-    write_cell_symbol(view[y, x], g.bytes, 1, style);
+    write_cell_symbol(view[y, x], g.bytes, 1, style, link_id);
 }
 
 std::string Buffer::to_plain_text() const {
@@ -140,7 +167,13 @@ void Viewport::fill(Style style) {
     }
 }
 
-void Viewport::put_cell(std::int16_t lx, std::int16_t ly, Grapheme g, Style style) {
+void Viewport::put_cell(
+    std::int16_t lx,
+    std::int16_t ly,
+    Grapheme g,
+    Style style,
+    std::uint16_t link_id
+) {
     if (empty() || g.width == 0 || g.bytes.empty()) {
         return;
     }
@@ -156,20 +189,20 @@ void Viewport::put_cell(std::int16_t lx, std::int16_t ly, Grapheme g, Style styl
     const auto gx = static_cast<std::uint16_t>(area_.left() + static_cast<std::int32_t>(ux));
     const auto gy = static_cast<std::uint16_t>(area_.top() + static_cast<std::int32_t>(uy));
 
-    // Prevent a 2-column glyph from spilling past the right edge of this clipped Viewport.
     if (g.width == 2 && static_cast<std::uint32_t>(ux) + 1U >= area_.width) {
-        buffer_->set_grapheme(gx, gy, Grapheme{" ", 1}, style);
+        buffer_->set_grapheme(gx, gy, Grapheme{" ", 1}, style, 0);
         return;
     }
 
-    buffer_->set_grapheme(gx, gy, g, style);
+    buffer_->set_grapheme(gx, gy, g, style, link_id);
 }
 
 std::uint16_t Viewport::put_text(
     std::int16_t lx,
     std::int16_t ly,
     std::string_view text,
-    Style style
+    Style style,
+    std::uint16_t link_id
 ) {
     if (empty() || ly < 0 || static_cast<std::uint16_t>(ly) >= area_.height) {
         return 0;
@@ -190,25 +223,37 @@ std::uint16_t Viewport::put_text(
             continue;
         }
         if (col < 0) {
-            // A 2-column glyph straddles the left viewport clip edge (-1..0): blank col 0 cleanly.
-            put_cell(0, ly, Grapheme{" ", 1}, style);
+            put_cell(0, ly, Grapheme{" ", 1}, style, 0);
             col += g.width;
             drawn_cols = static_cast<std::uint16_t>(drawn_cols + 1);
             continue;
         }
         if (col + static_cast<std::int32_t>(g.width) > static_cast<std::int32_t>(area_.width)) {
-            // Wide glyph straddles right edge: fill remaining cell with styled space and stop.
-            put_cell(static_cast<std::int16_t>(col), ly, Grapheme{" ", 1}, style);
+            put_cell(static_cast<std::int16_t>(col), ly, Grapheme{" ", 1}, style, 0);
             drawn_cols = static_cast<std::uint16_t>(drawn_cols + 1);
             break;
         }
 
-        put_cell(static_cast<std::int16_t>(col), ly, g, style);
+        put_cell(static_cast<std::int16_t>(col), ly, g, style, link_id);
         col += g.width;
         drawn_cols = static_cast<std::uint16_t>(drawn_cols + g.width);
     }
 
     return drawn_cols;
+}
+
+std::uint16_t Viewport::put_link(
+    std::int16_t lx,
+    std::int16_t ly,
+    std::string_view label,
+    std::string_view url,
+    Style style
+) {
+    if (empty()) {
+        return 0;
+    }
+    const std::uint16_t link_id = buffer_->intern_link(url);
+    return put_text(lx, ly, label, style, link_id);
 }
 
 std::uint16_t Viewport::put_span(std::int16_t lx, std::int16_t ly, const Span& span) {

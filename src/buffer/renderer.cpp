@@ -164,7 +164,15 @@ std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {
     std::size_t cells_updated = 0;
     std::optional<Point> cursor{};
     Style active_style{};
+    std::string_view active_link{};
     bool frame_started = false;
+
+    const auto close_active_link = [&]() {
+        if (!active_link.empty()) {
+            out_buf_.append(format_osc8_close());
+            active_link = {};
+        }
+    };
 
     const auto start_frame_if_needed = [&]() {
         if (!frame_started) {
@@ -189,13 +197,11 @@ std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {
             const auto x = static_cast<std::uint16_t>(x_idx);
 
             if (back_cell.continuation) {
-                // Emitted implicitly by its preceding 2-column lead cell.
                 continue;
             }
 
             bool dirty = needs_full_redraw_ || !back_.cell_equals(back_cell, front_, front_cell);
 
-            // If this is a 2-column wide glyph, also check if its trailing continuation cell differed.
             if (!dirty && back_cell.width == 2 && static_cast<std::uint32_t>(x) + 1U < sz.width) {
                 const auto next_x = static_cast<std::uint16_t>(x + 1);
                 if (!back_.cell_equals(back_row[next_x], front_, front_row[next_x])) {
@@ -210,12 +216,25 @@ std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {
             start_frame_if_needed();
 
             if (!cursor || cursor->x != static_cast<std::int16_t>(x) || cursor->y != static_cast<std::int16_t>(y)) {
+                close_active_link();
                 std::format_to(
                     std::back_inserter(out_buf_),
                     "\x1b[{};{}H",
                     static_cast<std::uint32_t>(y) + 1U,
                     static_cast<std::uint32_t>(x) + 1U
                 );
+            }
+
+            if (caps.hyperlinks) {
+                const std::string_view target_link = back_.cell_link(back_cell);
+                if (target_link != active_link) {
+                    if (target_link.empty()) {
+                        out_buf_.append(format_osc8_close());
+                    } else {
+                        std::format_to(std::back_inserter(out_buf_), "\x1b]8;;{}\x1b\\", target_link);
+                    }
+                    active_link = target_link;
+                }
             }
 
             emit_style_transition(out_buf_, active_style, back_cell.style, caps.colors);
@@ -230,6 +249,7 @@ std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {
     }
 
     if (frame_started) {
+        close_active_link();
         if (active_style != Style{}) {
             out_buf_.append("\x1b[0m");
         }

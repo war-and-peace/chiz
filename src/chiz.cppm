@@ -9,6 +9,7 @@ export import :text;
 export import :terminal.backend;
 export import :terminal.memory;
 export import :terminal.linux;
+export import :terminal.osc;
 export import :buffer.cell;
 export import :buffer;
 export import :buffer.renderer;

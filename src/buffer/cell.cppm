@@ -13,6 +13,7 @@ struct Cell {
     std::array<char, kInlineCapacity> inline_bytes{' '};
     std::uint32_t overflow_index = 0;
     Style style{};
+    std::uint16_t link_id = 0; // 0 = no hyperlink, 1..N = index into Buffer link table
     std::uint8_t inline_len = 1;
     std::uint8_t width = 1;
     bool continuation = false;
@@ -23,12 +24,18 @@ struct Cell {
         inline_len = 1;
         overflow_index = 0;
         style = s;
+        link_id = 0;
         width = 1;
         continuation = false;
         overflow = false;
     }
 
-    constexpr void set_inline(std::string_view bytes, std::uint8_t cell_width, Style s) noexcept {
+    constexpr void set_inline(
+        std::string_view bytes,
+        std::uint8_t cell_width,
+        Style s,
+        std::uint16_t link = 0
+    ) noexcept {
         const auto len = std::min(bytes.size(), kInlineCapacity);
         for (std::size_t i = 0; i < len; ++i) {
             inline_bytes[i] = bytes[i];
@@ -36,6 +43,7 @@ struct Cell {
         inline_len = static_cast<std::uint8_t>(len);
         overflow_index = 0;
         style = s;
+        link_id = link;
         width = cell_width;
         continuation = false;
         overflow = false;
@@ -44,20 +52,23 @@ struct Cell {
     constexpr void set_overflow(
         std::uint32_t index,
         std::uint8_t cell_width,
-        Style s
+        Style s,
+        std::uint16_t link = 0
     ) noexcept {
         inline_len = 0;
         overflow_index = index;
         style = s;
+        link_id = link;
         width = cell_width;
         continuation = false;
         overflow = true;
     }
 
-    constexpr void set_continuation(Style s) noexcept {
+    constexpr void set_continuation(Style s, std::uint16_t link = 0) noexcept {
         inline_len = 0;
         overflow_index = 0;
         style = s;
+        link_id = link;
         width = 0;
         continuation = true;
         overflow = false;

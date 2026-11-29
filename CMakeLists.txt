@@ -56,6 +56,7 @@ target_sources(chiz
             src/terminal/backend.cppm
             src/terminal/memory_backend.cppm
             src/terminal/linux_backend.cppm
+            src/terminal/osc.cppm
             src/buffer/cell.cppm
             src/buffer/buffer.cppm
             src/buffer/renderer.cppm
@@ -77,6 +78,7 @@ target_sources(chiz
         src/text/grapheme.cpp
         src/text/text.cpp
         src/terminal/linux_backend.cpp
+        src/terminal/osc.cpp
         src/buffer/buffer.cpp
         src/buffer/renderer.cpp
         src/input/vt_parser.cpp
