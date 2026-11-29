@@ -161,6 +161,7 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/vt_parser_tests.cpp
         tests/unit/layout_tests.cpp
         tests/unit/mvu_tests.cpp
+        tests/unit/phase6_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
         tests/snapshot/widget_tests.cpp
     )
