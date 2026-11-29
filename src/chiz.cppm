@@ -17,3 +17,6 @@ export import :input.parser;
 export import :layout.constraint;
 export import :layout.flex;
 export import :widgets.base;
+export import :widgets.block;
+export import :widgets.paragraph;
+export import :widgets.primitives;
