@@ -343,6 +343,188 @@ Result<Size> LinuxBackend::query_size() {
     return res;
 }
 
+Result<std::optional<Point>> LinuxBackend::query_cursor_position(
+    VtParser& parser,
+    std::vector<Event>& buffered_events,
+    std::chrono::milliseconds timeout
+) {
+    if (!impl_) {
+        return make_error(ErrorCode::InvalidState, "LinuxBackend is closed");
+    }
+
+    parser.set_expect_cpr(true);
+    if (auto w = write_fd_all(impl_->out_fd, format_dsr_cursor_query()); !w) {
+        parser.set_expect_cpr(false);
+        return std::unexpected{std::move(w.error())};
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    std::optional<Point> result{};
+
+    while (!result.has_value()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            break;
+        }
+        const auto rem_ms = static_cast<int>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()
+        );
+        struct pollfd pfd{.fd = impl_->in_fd, .events = POLLIN, .revents = 0};
+        const int pr = ::poll(&pfd, 1, std::max(rem_ms, 1));
+        if (pr <= 0) {
+            if (pr < 0 && errno == EINTR) continue;
+            break;
+        }
+
+        std::array<char, 256> buf{};
+        while (true) {
+            const ssize_t n = ::read(impl_->in_fd, buf.data(), buf.size());
+            if (n > 0) {
+                parser.feed(std::string_view{buf.data(), static_cast<std::size_t>(n)}, buffered_events);
+                for (const auto& resp : parser.take_responses()) {
+                    if (resp.kind == TerminalResponse::Kind::CursorPosition) {
+                        result = resp.position;
+                    }
+                }
+                continue;
+            }
+            if (n < 0 && errno == EINTR) continue;
+            break;
+        }
+    }
+
+    parser.set_expect_cpr(false);
+    return result;
+}
+
+Result<TerminalColors> LinuxBackend::query_terminal_colors(
+    VtParser& parser,
+    std::vector<Event>& buffered_events,
+    std::chrono::milliseconds timeout
+) {
+    if (!impl_) {
+        return make_error(ErrorCode::InvalidState, "LinuxBackend is closed");
+    }
+
+    const std::string query = format_osc_color_query(10) + format_osc_color_query(11);
+    if (auto w = write_fd_all(impl_->out_fd, query); !w) {
+        return std::unexpected{std::move(w.error())};
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    TerminalColors colors{};
+
+    while (!colors.foreground.has_value() || !colors.background.has_value()) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) {
+            break;
+        }
+        const auto rem_ms = static_cast<int>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count()
+        );
+        struct pollfd pfd{.fd = impl_->in_fd, .events = POLLIN, .revents = 0};
+        const int pr = ::poll(&pfd, 1, std::max(rem_ms, 1));
+        if (pr <= 0) {
+            if (pr < 0 && errno == EINTR) continue;
+            break;
+        }
+
+        std::array<char, 512> buf{};
+        while (true) {
+            const ssize_t n = ::read(impl_->in_fd, buf.data(), buf.size());
+            if (n > 0) {
+                parser.feed(std::string_view{buf.data(), static_cast<std::size_t>(n)}, buffered_events);
+                for (const auto& resp : parser.take_responses()) {
+                    if (resp.kind == TerminalResponse::Kind::ForegroundColor) {
+                        colors.foreground = resp.color;
+                    } else if (resp.kind == TerminalResponse::Kind::BackgroundColor) {
+                        colors.background = resp.color;
+                    }
+                }
+                continue;
+            }
+            if (n < 0 && errno == EINTR) continue;
+            break;
+        }
+    }
+
+    return colors;
+}
+
+Result<std::uint16_t> LinuxBackend::prepare_inline_region(
+    std::uint16_t height,
+    VtParser& parser,
+    std::vector<Event>& buffered_events
+) {
+    if (!impl_) {
+        return make_error(ErrorCode::InvalidState, "LinuxBackend is closed");
+    }
+
+    const Size sz = impl_->cached_size;
+    if (sz.height == 0) {
+        return std::uint16_t{0};
+    }
+
+    const std::uint16_t clamped_h = std::clamp<std::uint16_t>(height, 1, sz.height);
+    auto pos_res = query_cursor_position(parser, buffered_events);
+    if (!pos_res) {
+        return std::unexpected{std::move(pos_res.error())};
+    }
+
+    std::uint16_t start_row = 0;
+    std::uint16_t start_col = 0;
+    if (pos_res->has_value()) {
+        start_row = static_cast<std::uint16_t>(std::max<std::int16_t>(0, (*pos_res)->y));
+        start_col = static_cast<std::uint16_t>(std::max<std::int16_t>(0, (*pos_res)->x));
+    }
+
+    std::string reserve;
+    if (start_col > 0) {
+        reserve.append("\r\n");
+        if (start_row + 1U < sz.height) {
+            ++start_row;
+        }
+    }
+
+    // Reserve (clamped_h - 1) rows below so the terminal scrolls up if near bottom.
+    for (std::uint16_t i = 1; i < clamped_h; ++i) {
+        reserve.append("\r\n");
+    }
+
+    if (!reserve.empty()) {
+        if (auto w = write_fd_all(impl_->out_fd, reserve); !w) {
+            return std::unexpected{std::move(w.error())};
+        }
+    }
+
+    const std::uint16_t max_origin = static_cast<std::uint16_t>(sz.height - clamped_h);
+    const std::uint16_t origin_row = std::min(start_row, max_origin);
+    return origin_row;
+}
+
+Result<void> LinuxBackend::finish_inline_region(
+    std::uint16_t origin_row,
+    std::uint16_t height,
+    bool clear_region
+) {
+    if (!impl_) {
+        return make_error(ErrorCode::InvalidState, "LinuxBackend is closed");
+    }
+
+    if (clear_region) {
+        const std::string seq = std::format("\x1b[{};1H\x1b[0J", static_cast<std::uint32_t>(origin_row) + 1U);
+        return write_fd_all(impl_->out_fd, seq);
+    }
+
+    const std::uint32_t end_row = static_cast<std::uint32_t>(origin_row) + height;
+    if (end_row < impl_->cached_size.height) {
+        const std::string seq = std::format("\x1b[{};1H", end_row + 1U);
+        return write_fd_all(impl_->out_fd, seq);
+    }
+    const std::string seq = std::format("\x1b[{};1H\r\n", static_cast<std::uint32_t>(impl_->cached_size.height));
+    return write_fd_all(impl_->out_fd, seq);
+}
+
 Result<void> LinuxBackend::set_tick_interval(std::optional<std::chrono::milliseconds> interval) {
     if (!impl_) {
         return make_error(ErrorCode::InvalidState, "LinuxBackend is closed");
