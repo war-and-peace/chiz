@@ -4,9 +4,11 @@ import std;
 import :core.error;
 import :core.geometry;
 import :core.style;
+import :core.theme;
 import :terminal.backend;
 import :terminal.memory;
 import :terminal.linux;
+import :terminal.osc;
 import :buffer;
 import :buffer.renderer;
 import :input.event;
@@ -17,12 +19,19 @@ import :app.command;
 
 export namespace chiz {
 
+enum class ViewportMode : std::uint8_t {
+    Fullscreen, // Alternate screen buffer (DECSET 1049)
+    Inline,     // Main screen fixed-height region preserving terminal scrollback
+};
+
 /// Read-only runtime context passed to MVU `on_event()` and `view()`.
 struct AppContext {
     Size terminal_size{};
     const HitMap* hit_map = nullptr;
     const FocusManager* focus = nullptr;
     RenderStats last_render{};
+    TerminalColors terminal_colors{};
+    ColorSupport color_support = ColorSupport::TrueColor;
 
     [[nodiscard]] std::optional<WidgetId> hit_test(Point p) const noexcept {
         return hit_map ? hit_map->hit_test(p) : std::nullopt;
@@ -38,6 +47,10 @@ struct AppContext {
 
     [[nodiscard]] std::optional<WidgetId> focused_id() const noexcept {
         return focus ? focus->focused() : std::nullopt;
+    }
+
+    [[nodiscard]] Theme adaptive_theme() const {
+        return Theme::adaptive(terminal_colors, color_support);
     }
 };
 
@@ -62,6 +75,11 @@ concept Application = requires(
 
 struct RunConfig {
     TerminalConfig terminal{};
+    ViewportMode viewport_mode = ViewportMode::Fullscreen;
+    std::uint16_t inline_height = 8;
+    bool clear_inline_on_exit = false;
+    bool query_colors = false;
+    std::chrono::milliseconds query_timeout{80};
     Style clear_style{};
     std::uint16_t max_fps = 60;
     bool auto_focus_navigation = true; // Tab / Shift+Tab & click-to-focus when focus_order() is provided
@@ -110,6 +128,10 @@ template <Application App>
 [[nodiscard]] Result<void> run_app(App& app, RunConfig config = {}) {
     using Msg = typename App::Message;
 
+    if (config.viewport_mode == ViewportMode::Inline) {
+        config.terminal.alternate_screen = false;
+    }
+
     auto backend_res = LinuxBackend::open(config.terminal);
     if (!backend_res) {
         return std::unexpected{std::move(backend_res.error())};
@@ -121,6 +143,33 @@ template <Application App>
     HitMap hit_map;
     FocusManager focus;
     RenderStats last_stats{};
+    TerminalColors detected_colors{};
+    std::vector<Event> startup_events;
+
+    if (config.query_colors) {
+        if (auto c = backend.query_terminal_colors(parser, startup_events, config.query_timeout); c) {
+            detected_colors = *c;
+        }
+    }
+
+    std::uint16_t inline_origin = 0;
+    const bool is_inline = (config.viewport_mode == ViewportMode::Inline);
+    if (is_inline) {
+        auto origin_res = backend.prepare_inline_region(config.inline_height, parser, startup_events);
+        if (!origin_res) {
+            return std::unexpected{std::move(origin_res.error())};
+        }
+        inline_origin = *origin_res;
+        renderer.set_origin_row(inline_origin);
+    }
+
+    const auto effective_size = [&]() -> Size {
+        const Size term_sz = backend.size();
+        if (!is_inline) {
+            return term_sz;
+        }
+        return Size{term_sz.width, std::min(config.inline_height, term_sz.height)};
+    };
 
     std::mutex inbox_mutex;
     std::deque<Msg> async_inbox;
@@ -132,7 +181,14 @@ template <Application App>
     Subscription<Msg> active_sub = Subscription<Msg>::none();
 
     const auto make_ctx = [&]() -> AppContext {
-        return AppContext{backend.size(), &hit_map, &focus, last_stats};
+        return AppContext{
+            effective_size(),
+            &hit_map,
+            &focus,
+            last_stats,
+            detected_colors,
+            backend.capabilities().colors
+        };
     };
 
     const auto refresh_subscription = [&]() -> Result<void> {
@@ -172,7 +228,15 @@ template <Application App>
 
     const auto render_frame = [&]() -> Result<void> {
         detail::sync_focus_order(app, focus);
-        const Size sz = backend.size();
+        const Size sz = effective_size();
+        if (is_inline) {
+            const Size term_sz = backend.size();
+            const std::uint16_t max_orig = (term_sz.height > sz.height)
+                ? static_cast<std::uint16_t>(term_sz.height - sz.height)
+                : 0;
+            inline_origin = std::min(inline_origin, max_orig);
+            renderer.set_origin_row(inline_origin);
+        }
         auto vp = renderer.begin_frame(sz, config.clear_style, &hit_map);
         auto root = detail::call_view(app, make_ctx());
         root.render(vp);
@@ -203,33 +267,34 @@ template <Application App>
         last_draw = std::chrono::steady_clock::now();
     }
 
-    std::vector<Event> events;
+    std::vector<Event> events = std::move(startup_events);
     while (running) {
-        std::optional<std::chrono::milliseconds> poll_timeout = std::nullopt;
-        if (dirty && min_frame_period.count() > 0) {
-            const auto elapsed = std::chrono::steady_clock::now() - last_draw;
-            if (elapsed >= min_frame_period) {
-                if (auto r = render_frame(); !r) {
-                    return r;
+        if (events.empty()) {
+            std::optional<std::chrono::milliseconds> poll_timeout = std::nullopt;
+            if (dirty && min_frame_period.count() > 0) {
+                const auto elapsed = std::chrono::steady_clock::now() - last_draw;
+                if (elapsed >= min_frame_period) {
+                    if (auto r = render_frame(); !r) {
+                        return r;
+                    }
+                    last_draw = std::chrono::steady_clock::now();
+                    continue;
                 }
-                last_draw = std::chrono::steady_clock::now();
-                continue;
+                poll_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    min_frame_period - elapsed
+                );
+                if (poll_timeout->count() < 1) {
+                    poll_timeout = std::chrono::milliseconds{1};
+                }
             }
-            poll_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
-                min_frame_period - elapsed
-            );
-            if (poll_timeout->count() < 1) {
-                poll_timeout = std::chrono::milliseconds{1};
-            }
-        }
 
-        events.clear();
-        auto poll_res = backend.poll_events(parser, events, poll_timeout);
-        if (!poll_res) {
-            return std::unexpected{std::move(poll_res.error())};
-        }
-        if (poll_res->interrupted) {
-            break;
+            auto poll_res = backend.poll_events(parser, events, poll_timeout);
+            if (!poll_res) {
+                return std::unexpected{std::move(poll_res.error())};
+            }
+            if (poll_res->interrupted) {
+                break;
+            }
         }
 
         // Drain any messages produced by background workers.
@@ -245,9 +310,20 @@ template <Application App>
         }
         if (!running) break;
 
-        for (const auto& ev : events) {
+        for (Event ev : events) {
             if (std::holds_alternative<ResizeEvent>(ev)) {
                 dirty = true;
+            }
+
+            // Translate mouse coordinates into inline viewport space when running inline.
+            if (is_inline) {
+                if (auto* mouse = std::get_if<MouseEvent>(&ev)) {
+                    const std::int32_t rel_y = static_cast<std::int32_t>(mouse->position.y) - inline_origin;
+                    if (rel_y < 0 || rel_y >= effective_size().height) {
+                        continue;
+                    }
+                    mouse->position.y = static_cast<std::int16_t>(rel_y);
+                }
             }
 
             if (const auto* key = std::get_if<KeyEvent>(&ev)) {
@@ -296,6 +372,7 @@ template <Application App>
                 }
             }
         }
+        events.clear();
 
         if (!running) break;
 
@@ -312,6 +389,14 @@ template <Application App>
                 last_draw = std::chrono::steady_clock::now();
             }
         }
+    }
+
+    if (is_inline) {
+        (void)backend.finish_inline_region(
+            inline_origin,
+            effective_size().height,
+            config.clear_inline_on_exit
+        );
     }
 
     return {};

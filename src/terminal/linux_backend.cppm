@@ -4,6 +4,7 @@ import std;
 import :core.error;
 import :core.geometry;
 import :terminal.backend;
+import :terminal.osc;
 import :input.event;
 import :input.parser;
 
@@ -44,6 +45,36 @@ public:
 
     /// Queries the live terminal dimensions via ioctl(TIOCGWINSZ) and updates cached size.
     [[nodiscard]] Result<Size> query_size();
+
+    /// Queries the current 0-based cursor position via DSR (`\x1b[6n`).
+    /// Any user input arriving during the query is preserved in `buffered_events`.
+    [[nodiscard]] Result<std::optional<Point>> query_cursor_position(
+        VtParser& parser,
+        std::vector<Event>& buffered_events,
+        std::chrono::milliseconds timeout = std::chrono::milliseconds{80}
+    );
+
+    /// Queries terminal foreground/background colors via OSC 10/11 (`\x1b]10;?\x1b\\`, `\x1b]11;?\x1b\\`).
+    [[nodiscard]] Result<TerminalColors> query_terminal_colors(
+        VtParser& parser,
+        std::vector<Event>& buffered_events,
+        std::chrono::milliseconds timeout = std::chrono::milliseconds{80}
+    );
+
+    /// Reserves `height` lines below the current cursor on the main screen (preserving scrollback)
+    /// and returns the 0-based anchored origin row for DiffRenderer::set_origin_row().
+    [[nodiscard]] Result<std::uint16_t> prepare_inline_region(
+        std::uint16_t height,
+        VtParser& parser,
+        std::vector<Event>& buffered_events
+    );
+
+    /// Finalizes an inline viewport region on exit (either clearing it or positioning cursor below).
+    [[nodiscard]] Result<void> finish_inline_region(
+        std::uint16_t origin_row,
+        std::uint16_t height,
+        bool clear_region
+    );
 
     /// Arms or disarms the kernel timerfd for periodic TickEvents.
     [[nodiscard]] Result<void> set_tick_interval(

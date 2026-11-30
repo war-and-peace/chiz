@@ -220,7 +220,7 @@ std::size_t DiffRenderer::build_diff_payload(Capabilities caps) {
                 std::format_to(
                     std::back_inserter(out_buf_),
                     "\x1b[{};{}H",
-                    static_cast<std::uint32_t>(y) + 1U,
+                    static_cast<std::uint32_t>(origin_row_) + static_cast<std::uint32_t>(y) + 1U,
                     static_cast<std::uint32_t>(x) + 1U
                 );
             }

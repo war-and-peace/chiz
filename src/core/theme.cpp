@@ -110,4 +110,15 @@ Theme Theme::high_contrast() {
     return t;
 }
 
+Theme Theme::adaptive(const TerminalColors& colors, ColorSupport support) {
+    ThemePolarity polarity = ThemePolarity::Dark;
+    if (colors.background.has_value()) {
+        polarity = detect_polarity(*colors.background);
+    }
+    Theme chosen = (polarity == ThemePolarity::Light)
+        ? catppuccin_latte()
+        : catppuccin_mocha();
+    return chosen.downgraded(support);
+}
+
 } // namespace chiz

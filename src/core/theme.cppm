@@ -4,6 +4,7 @@ import std;
 import :core.color;
 import :core.style;
 import :terminal.backend;
+import :terminal.osc;
 
 export namespace chiz {
 
@@ -65,6 +66,13 @@ public:
     [[nodiscard]] static Theme catppuccin_latte();
     [[nodiscard]] static Theme nord();
     [[nodiscard]] static Theme high_contrast();
+
+    /// Auto-selects dark (Catppuccin Mocha) or light (Catppuccin Latte) from queried
+    /// terminal colors and downgrades tokens to match `support`.
+    [[nodiscard]] static Theme adaptive(
+        const TerminalColors& colors,
+        ColorSupport support = ColorSupport::TrueColor
+    );
 
 private:
     std::string name_{"default"};

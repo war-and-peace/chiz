@@ -38,6 +38,18 @@ public:
         needs_full_redraw_ = true;
     }
 
+    /// Sets the 0-based terminal screen row where row 0 of this renderer is anchored (used for Inline mode).
+    void set_origin_row(std::uint16_t row) noexcept {
+        if (origin_row_ != row) {
+            origin_row_ = row;
+            needs_full_redraw_ = true;
+        }
+    }
+
+    [[nodiscard]] std::uint16_t origin_row() const noexcept {
+        return origin_row_;
+    }
+
     /// Diffs front vs. back buffer, emits minimal ANSI escapes, and flushes once to `backend`.
     template <TerminalBackend B>
     [[nodiscard]] Result<RenderStats> end_frame(B& backend) {
@@ -70,6 +82,7 @@ private:
     Buffer front_{};
     Buffer back_{};
     std::string out_buf_{};
+    std::uint16_t origin_row_ = 0;
     bool needs_full_redraw_ = true;
 };
 
