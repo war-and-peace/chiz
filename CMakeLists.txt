@@ -198,6 +198,11 @@ if(CHIZ_BUILD_EXAMPLES)
     target_link_libraries(chiz_gallery PRIVATE chiz::chiz)
     set_target_properties(chiz_gallery PROPERTIES CXX_SCAN_FOR_MODULES ON)
     chiz_set_warnings(chiz_gallery)
+
+    add_executable(chiz_inline examples/06_inline_progress.cpp)
+    target_link_libraries(chiz_inline PRIVATE chiz::chiz)
+    set_target_properties(chiz_inline PROPERTIES CXX_SCAN_FOR_MODULES ON)
+    chiz_set_warnings(chiz_inline)
 endif()
 
 if(CHIZ_BUILD_BENCHMARKS)
@@ -233,6 +238,7 @@ if(CHIZ_BUILD_TESTS)
         tests/unit/mvu_tests.cpp
         tests/unit/phase6_tests.cpp
         tests/unit/advanced_widgets_tests.cpp
+        tests/unit/phase9_tests.cpp
         tests/snapshot/buffer_renderer_tests.cpp
         tests/snapshot/widget_tests.cpp
     )
