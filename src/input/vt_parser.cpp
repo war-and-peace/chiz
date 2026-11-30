@@ -7,6 +7,7 @@ namespace chiz {
 namespace {
 
 constexpr std::size_t kMaxCsiLen = 64uz;
+constexpr std::size_t kMaxOscLen = 256uz;
 constexpr std::size_t kMaxPasteLen = 4uz * 1024uz * 1024uz;
 constexpr std::string_view kPasteEndMarker = "\x1b[201~";
 
@@ -138,10 +139,13 @@ void parse_mod_and_kind(
 void VtParser::reset() noexcept {
     state_ = State::Ground;
     pending_alt_ = false;
+    expect_cpr_ = false;
     utf8_len_ = 0;
     utf8_expected_ = 0;
     csi_buf_.clear();
+    osc_buf_.clear();
     paste_buf_.clear();
+    responses_.clear();
 }
 
 void VtParser::flush_pending_escape(std::vector<Event>& out) {
@@ -242,6 +246,9 @@ void VtParser::feed(std::string_view bytes, std::vector<Event>& out) {
                     state_ = State::Csi;
                 } else if (byte == 'O') {
                     state_ = State::Ss3;
+                } else if (byte == ']') {
+                    osc_buf_.clear();
+                    state_ = State::Osc;
                 } else if (byte == 0x1BU) {
                     out.emplace_back(KeyEvent{KeyCode::Escape});
                     // Stay in EscapePending for the second ESC.
@@ -293,6 +300,36 @@ void VtParser::feed(std::string_view bytes, std::vector<Event>& out) {
             case State::Ss3:
                 dispatch_ss3(static_cast<char>(byte), out);
                 state_ = State::Ground;
+                break;
+
+            case State::Osc:
+                if (byte == 0x07U) { // BEL terminates OSC
+                    dispatch_osc();
+                    osc_buf_.clear();
+                    state_ = State::Ground;
+                } else if (byte == 0x1BU) {
+                    state_ = State::OscEscape;
+                } else if (byte >= 0x20U && byte < 0x7FU) {
+                    if (osc_buf_.size() < kMaxOscLen) {
+                        osc_buf_.push_back(static_cast<char>(byte));
+                    }
+                } else {
+                    // Abort malformed OSC cleanly
+                    osc_buf_.clear();
+                    state_ = State::Ground;
+                }
+                break;
+
+            case State::OscEscape:
+                if (byte == '\\') { // ST (ESC \) terminates OSC
+                    dispatch_osc();
+                    osc_buf_.clear();
+                    state_ = State::Ground;
+                } else {
+                    osc_buf_.clear();
+                    state_ = State::Ground;
+                    handle_ground_byte(byte, out);
+                }
                 break;
 
             case State::BracketedPaste:
@@ -439,6 +476,30 @@ void VtParser::dispatch_kitty_key(std::vector<Event>& out) {
     }
 }
 
+void VtParser::dispatch_osc() {
+    const auto sep = osc_buf_.find(';');
+    if (sep == std::string::npos) {
+        return;
+    }
+    const auto code_opt = parse_uint(std::string_view{osc_buf_}.substr(0, sep));
+    if (!code_opt) {
+        return;
+    }
+    const std::string_view payload = std::string_view{osc_buf_}.substr(sep + 1uz);
+
+    if (*code_opt == 10U || *code_opt == 11U) {
+        if (const auto color = parse_osc_rgb_spec(payload)) {
+            responses_.push_back(TerminalResponse{
+                .kind = (*code_opt == 10U)
+                    ? TerminalResponse::Kind::ForegroundColor
+                    : TerminalResponse::Kind::BackgroundColor,
+                .position = {},
+                .color = *color
+            });
+        }
+    }
+}
+
 void VtParser::dispatch_csi(char final_byte, std::vector<Event>& out) {
     // SGR-1006 Mouse
     if (!csi_buf_.empty() && csi_buf_.front() == '<' && (final_byte == 'M' || final_byte == 'm')) {
@@ -470,6 +531,26 @@ void VtParser::dispatch_csi(char final_byte, std::vector<Event>& out) {
     }
 
     const auto parts = split_params(csi_buf_, ';');
+
+    // Cursor Position Report: `\x1b[row;colR` (1-based)
+    if (final_byte == 'R' && parts.size() == 2uz) {
+        const auto row_opt = parse_uint(parts[0]);
+        const auto col_opt = parse_uint(parts[1]);
+        if (row_opt && col_opt && *row_opt >= 1U && *col_opt >= 1U &&
+            (expect_cpr_ || *row_opt > 1U)) {
+            responses_.push_back(TerminalResponse{
+                .kind = TerminalResponse::Kind::CursorPosition,
+                .position = Point{
+                    static_cast<std::int16_t>(std::min<std::uint32_t>(*col_opt - 1U, 32767U)),
+                    static_cast<std::int16_t>(std::min<std::uint32_t>(*row_opt - 1U, 32767U))
+                },
+                .color = Color::reset()
+            });
+            expect_cpr_ = false;
+            return;
+        }
+    }
+
     KeyModifiers mods = KeyModifiers::None;
     KeyEventKind kind = KeyEventKind::Press;
     if (parts.size() >= 2uz && !parts[1].empty()) {
